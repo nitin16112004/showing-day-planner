@@ -2,7 +2,7 @@ import { CalendarDays, Droplets, Snowflake, Wind } from "lucide-react";
 import type { ForecastDay, WeatherResponse } from "@/lib/types";
 import { TORONTO_TIME_ZONE } from "@/lib/timezone";
 import { weatherDescription } from "@/lib/weather-codes";
-import { SlotTime, WeatherIcon, temperature } from "./weather-display";
+import { SlotTime, WeatherIcon, suitabilityLabels, temperature } from "./weather-display";
 
 const weekdayFormat = new Intl.DateTimeFormat("en-CA", { weekday: "short", timeZone: TORONTO_TIME_ZONE });
 const dateFormat = new Intl.DateTimeFormat("en-CA", { month: "short", day: "numeric", timeZone: TORONTO_TIME_ZONE });
@@ -42,7 +42,11 @@ function DayCard({ day, rank, today }: { day: ForecastDay; rank?: number; today:
           <>
             <span className={`day-rank day-rank-${day.bestSlot.suitability}`}>Day rank {rank}</span>
             <span className="day-slot-time"><SlotTime start={day.bestSlot.start} end={day.bestSlot.end} /></span>
-            <span className="day-slot-score">{day.bestSlot.score}/100</span>
+            <span className="day-slot-score">{suitabilityLabels[day.bestSlot.suitability]} · {day.bestSlot.score}/100</span>
+            <details className="day-reason">
+              <summary>Why this slot</summary>
+              <p>{day.bestSlot.reason}</p>
+            </details>
           </>
         ) : <span className="day-slot-time">No upcoming slots</span>}
       </div>

@@ -260,6 +260,9 @@ main, section[id] { scroll-margin-top: 1rem; }
 .day-rank-caution { color: var(--amber); }
 .day-rank-avoid { color: var(--red); }
 .day-slot-time, .day-slot-score { font-size: .72rem; line-height: 1.28; color: var(--muted); }
+.day-reason { color: var(--navy); font-size: .72rem; line-height: 1.35; }
+.day-reason summary { cursor: pointer; min-height: 24px; align-content: center; }
+.day-reason p { margin: 3px 0 0; color: var(--muted); }
 .skeleton-day { min-height: 210px; padding-top: 15px; }
 .skeleton-day span, .opportunity-skeleton span { height: 13px; border-radius: 6px; background: #edf0f0; animation: pulse 1.6s ease-in-out infinite; }
 .skeleton-day span:nth-child(2) { width: 65%; margin-top: 24px; }

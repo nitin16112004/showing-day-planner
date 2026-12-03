@@ -2,7 +2,7 @@ import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, Cl
 import { formatSlotTime, formatTorontoDate } from "@/lib/timezone";
 import type { SlotRecommendation } from "@/lib/types";
 
-const suitabilityLabels = {
+export const suitabilityLabels = {
   recommended: "Recommended",
   caution: "Use caution",
   avoid: "Avoid",
