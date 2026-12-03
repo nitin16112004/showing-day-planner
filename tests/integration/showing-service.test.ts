@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createShowingService } from "@/lib/server/showing-service";
-import type { WeatherData } from "@/lib/server/weather-cache";
+import { createWeatherService, WEATHER_TTL_MS, type ForecastCoverage, type WeatherData } from "@/lib/server/weather-cache";
 import type { BookingInput, SavedShowing, ShowingSnapshot } from "@/lib/showing-status";
 import type { CityId } from "@/lib/cities";
 import { forecastFixture, NOW, TODAY } from "./forecast-fixtures";
@@ -26,7 +26,7 @@ function setup() {
     find: vi.fn<(_: string) => Promise<ReturnType<typeof store> | null>>().mockResolvedValue(null),
     list: vi.fn<(_: string, _last: string) => Promise<ReturnType<typeof store>[]>>().mockResolvedValue([]),
     insert: vi.fn(async (input: BookingInput, snapshot: ShowingSnapshot) => ({ outcome: "created" as const, showing: store(input, snapshot) })),
-    weather: vi.fn<(_: CityId) => Promise<WeatherData>>().mockResolvedValue(weather()),
+    weather: vi.fn<(_: CityId, _coverage: ForecastCoverage) => Promise<WeatherData>>().mockResolvedValue(weather()),
     now: () => NOW,
   };
   return { dependencies, service: createShowingService(dependencies) };
@@ -41,7 +41,7 @@ describe("saved showing service", () => {
     expect(dependencies.insert).toHaveBeenCalledWith(booking, expect.objectContaining({
       freshness: "fresh", fetchedAt: NOW.toISOString(), forecast: expect.objectContaining({ start: "12:00", end: "14:00", date: TODAY, score: 40 }),
     }));
-    expect(dependencies.weather).toHaveBeenCalledWith("toronto");
+    expect(dependencies.weather).toHaveBeenCalledWith("toronto", "week");
   });
 
   it.each([
@@ -104,5 +104,32 @@ describe("saved showing service", () => {
     expect(results[2].current).toBeNull();
     expect(dependencies.weather).toHaveBeenCalledTimes(3);
     expect(dependencies.list).toHaveBeenCalledWith(TODAY, "2026-07-21");
+  });
+
+  it("labels a saved interval stale across midnight, while leaving a missing interval unavailable", async () => {
+    const { dependencies, service } = setup();
+    const { showing } = await service.save(booking);
+    const laterDate = "2026-07-21";
+    const uncovered = {
+      ...showing, date: laterDate, booked: { ...showing.booked, forecast: { ...showing.booked.forecast, date: laterDate } },
+    };
+    const fetched = NOW.getTime() - 12 * WEATHER_TTL_MS;
+    const fetchForecast = vi.fn().mockRejectedValue(new Error("Provider unavailable"));
+    dependencies.weather.mockImplementation(createWeatherService({
+      now: () => NOW,
+      read: vi.fn().mockResolvedValue({
+        forecast_data: forecastFixture(90, "2026-07-14T04:00:00Z"),
+        fetched_at: new Date(fetched).toISOString(),
+        expires_at: new Date(fetched + WEATHER_TTL_MS).toISOString(),
+      }),
+      write: vi.fn(),
+      fetchForecast,
+    }));
+    dependencies.list.mockResolvedValueOnce([showing, uncovered]);
+
+    const results = await service.list();
+    expect(results[0]).toMatchObject({ status: "stale", current: { freshness: "stale", forecast: { score: 40 } } });
+    expect(results[1]).toMatchObject({ status: "unavailable", current: null });
+    expect(fetchForecast).toHaveBeenCalledOnce();
   });
 });

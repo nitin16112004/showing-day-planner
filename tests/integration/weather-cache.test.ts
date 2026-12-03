@@ -42,9 +42,8 @@ describe("persistent weather-cache behavior", () => {
     const dependencies = createDependencies();
     const getForecast = createWeatherService(dependencies);
     const first = getForecast("toronto");
-    const duplicate = getForecast("toronto");
+    const duplicate = getForecast("toronto", "slot");
     const other = getForecast("milton");
-    expect(first).toBe(duplicate);
     await Promise.all([first, duplicate, other]);
     expect(dependencies.fetchForecast).toHaveBeenCalledTimes(2);
     expect(dependencies.fetchForecast).toHaveBeenCalledWith("milton");
@@ -82,12 +81,28 @@ describe("persistent weather-cache behavior", () => {
 
   it.each([
     ["older than 24 hours", cacheRow(24 * WEATHER_TTL_MS + 1)],
-    ["from a previous Toronto date", cacheRow(12 * WEATHER_TTL_MS, forecastFixture(0, "2026-07-14T04:00:00Z"))],
     ["invalid stored data", { ...cacheRow(2 * WEATHER_TTL_MS), forecast_data: { hours: [] } }],
   ])("does not fall back to data %s", async (_description, row) => {
     const dependencies = createDependencies(row);
     dependencies.fetchForecast.mockRejectedValue(new TypeError("network failure"));
-    await expect(createWeatherService(dependencies)("toronto")).rejects.toMatchObject({ code: "forecast_unavailable" });
+    const getForecast = createWeatherService(dependencies);
+    await expect(getForecast("toronto", "slot")).rejects.toMatchObject({ code: "forecast_unavailable" });
+  });
+
+  it("keeps six overlapping Toronto days available to saved-slot callers after midnight", async () => {
+    const row = cacheRow(12 * WEATHER_TTL_MS, forecastFixture(0, "2026-07-14T04:00:00Z"));
+    const dependencies = createDependencies(row);
+    dependencies.fetchForecast.mockRejectedValue(new TypeError("network failure"));
+    const getForecast = createWeatherService(dependencies);
+
+    await Promise.all([
+      expect(getForecast("toronto")).rejects.toMatchObject({ code: "forecast_unavailable" }),
+      expect(getForecast("toronto", "slot")).resolves.toMatchObject({
+        freshness: "stale", fetchedAt: row.fetched_at, forecast: row.forecast_data,
+      }),
+    ]);
+    expect(dependencies.fetchForecast).toHaveBeenCalledOnce();
+    expect(dependencies.write).not.toHaveBeenCalled();
   });
 
   it("continues to serve valid live weather when cache storage is down", async () => {

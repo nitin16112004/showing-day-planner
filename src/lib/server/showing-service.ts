@@ -9,7 +9,7 @@ import { bookingSchema, isBookableTime, slotStartSchema } from "../validation";
 import { slotWeatherSchema } from "../weather-normalization";
 import { ApiError } from "./api";
 import { databaseError, getSupabase } from "./supabase";
-import { getForecast, type WeatherData } from "./weather-cache";
+import { getForecast, type ForecastCoverage, type WeatherData } from "./weather-cache";
 
 type StoredShowing = Omit<SavedShowing, "current" | "status">;
 type InsertResult =
@@ -21,7 +21,7 @@ interface ShowingDependencies {
   find(id: string): Promise<StoredShowing | null>;
   list(today: string, lastDay: string): Promise<StoredShowing[]>;
   insert(booking: BookingInput, snapshot: ShowingSnapshot): Promise<InsertResult>;
-  weather(city: CityId): Promise<WeatherData>;
+  weather(city: CityId, coverage: ForecastCoverage): Promise<WeatherData>;
   now(): Date;
 }
 
@@ -43,7 +43,7 @@ function checkReplay(stored: StoredShowing, booking: BookingInput) {
 }
 
 export function createShowingService(dependencies: ShowingDependencies) {
-  const optionalWeather = (city: CityId) => dependencies.weather(city).catch(() => null);
+  const optionalWeather = (city: CityId, coverage: ForecastCoverage) => dependencies.weather(city, coverage).catch(() => null);
 
   return {
     async list(): Promise<SavedShowing[]> {
@@ -53,7 +53,7 @@ export function createShowingService(dependencies: ShowingDependencies) {
       const upcoming = rows.filter((showing) => isBookableTime(showing.date, showing.slotStart, now));
       const forecasts = new Map<CityId, Promise<WeatherData | null>>();
       for (const { cityId } of upcoming) {
-        if (!forecasts.has(cityId)) forecasts.set(cityId, optionalWeather(cityId));
+        if (!forecasts.has(cityId)) forecasts.set(cityId, optionalWeather(cityId, "slot"));
       }
       return Promise.all(upcoming.map(async (showing) => (
         withCurrent(showing, snapshotFor(await forecasts.get(showing.cityId) ?? null, showing.date, showing.slotStart))
@@ -73,7 +73,7 @@ export function createShowingService(dependencies: ShowingDependencies) {
       const existing = await dependencies.find(booking.requestId);
       if (existing) {
         checkReplay(existing, booking);
-        const current = snapshotFor(await optionalWeather(booking.cityId), booking.date, booking.slotStart);
+        const current = snapshotFor(await optionalWeather(booking.cityId, "slot"), booking.date, booking.slotStart);
         return { created: false, showing: withCurrent(existing, current) };
       }
 
@@ -81,7 +81,7 @@ export function createShowingService(dependencies: ShowingDependencies) {
         throw new ApiError(422, "expired_slot", "Choose an upcoming Toronto time within the next seven days.", { slotStart: "Choose an upcoming time." });
       }
 
-      const snapshot = snapshotFor(await optionalWeather(booking.cityId), booking.date, booking.slotStart);
+      const snapshot = snapshotFor(await optionalWeather(booking.cityId, "week"), booking.date, booking.slotStart);
       if (!snapshot || snapshot.freshness === "stale") {
         throw new ApiError(503, "forecast_unavailable", "A fresh forecast is required to save this showing. Try again after the weather updates.");
       }
