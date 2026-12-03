@@ -2,6 +2,8 @@
 
 Showing Day Planner helps Greater Toronto Area realtors choose weather-friendly windows for property showings. Pick Toronto, Brampton, Mississauga, Vaughan, Oakville or Milton to view seven Toronto calendar days of live Open-Meteo forecasts. Compare ranked days and time slots, save a showing, and see if its weather outlook has worsened since booking.
 
+Open the [live Showing Day Planner](https://showing-day-planner-pi.vercel.app).
+
 ## Run locally
 
 1. Use Node.js 24 and run `npm ci`.
